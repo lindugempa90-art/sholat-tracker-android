@@ -112,13 +112,44 @@ jobs:
                   double lat=Double.longBitsToDouble(p.getLong("lat",0)),lon=Double.longBitsToDouble(p.getLong("lon",0));
                   PrayerScheduler.schedule(c,lat,lon);PrayerCountdownService.start(c);
                 }
+                DailyRefreshReceiver.scheduleNext(c);
               }
+            }
+          }
+          """)
+          (java / "DailyRefreshReceiver.java").write_text("""package id.open.sholattracker;
+          import android.app.AlarmManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import java.util.Calendar;
+          public class DailyRefreshReceiver extends BroadcastReceiver {
+            public static void scheduleNext(Context c) {
+              Calendar next=Calendar.getInstance();
+              next.add(Calendar.DAY_OF_YEAR,1);
+              next.set(Calendar.HOUR_OF_DAY,0);next.set(Calendar.MINUTE,5);
+              next.set(Calendar.SECOND,0);next.set(Calendar.MILLISECOND,0);
+              Intent i=new Intent(c,DailyRefreshReceiver.class);
+              PendingIntent pi=PendingIntent.getBroadcast(c,7301,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+              AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+              am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.getTimeInMillis(),pi);
+            }
+            @Override public void onReceive(Context c,Intent i) {
+              SharedPreferences p=c.getSharedPreferences("settings",0);
+              if(p.contains("lat")&&p.contains("lon")) {
+                double lat=Double.longBitsToDouble(p.getLong("lat",0)),lon=Double.longBitsToDouble(p.getLong("lon",0));
+                PrayerScheduler.schedule(c,lat,lon);
+                PrayerCountdownService.start(c);
+              }
+              scheduleNext(c);
             }
           }
           """)
           p = base / "AndroidManifest.xml"
           s = p.read_text().replace('<uses-permission android:name="android.permission.USE_BIOMETRIC" />', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />' + chr(10) + '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />' + chr(10) + '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />')
-          s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>' + chr(10) + '        <receiver android:name=".PrayerReminderReceiver"')
+          s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>' + chr(10) + '        <receiver android:name=".DailyRefreshReceiver" android:enabled="true" android:exported="false" />' + chr(10) + '        <receiver android:name=".PrayerReminderReceiver"')
           p.write_text(s)
           PY
       - name: Align Kotlin standard library versions

@@ -28,8 +28,29 @@ jobs:
       - name: Extract Android project
         run: unzip -o SholatTracker-source.zip -d .
 
+      - name: Fix Android source and Kotlin dependency versions
+        run: |
+          SRC="SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java"
+          if grep -q 'extends Activity' "$SRC"; then
+            sed -i 's/extends Activity/extends androidx.fragment.app.FragmentActivity/' "$SRC"
+          fi
+          cat > /tmp/sholat-tracker-init.gradle <<'EOF'
+          allprojects {
+              configurations.configureEach {
+                  resolutionStrategy.eachDependency { details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' &&
+                          (details.requested.name == 'kotlin-stdlib-jdk7' ||
+                           details.requested.name == 'kotlin-stdlib-jdk8')) {
+                          details.useVersion '1.8.22'
+                          details.because 'Align Kotlin standard library modules to avoid duplicate classes'
+                      }
+                  }
+              }
+          }
+          EOF
+
       - name: Build debug APK
-        run: gradle -p SholatTracker assembleDebug --no-daemon
+        run: gradle -p SholatTracker assembleDebug --no-daemon --init-script /tmp/sholat-tracker-init.gradle
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

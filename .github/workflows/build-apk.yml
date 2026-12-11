@@ -32,7 +32,7 @@ jobs:
           java = base / "java/id/open/sholattracker"
           p = java / "MainActivity.java"
           s = p.read_text()
-          s = s.replace("import android.app.Activity;\\n", "")
+          s = s.replace("import android.app.Activity;", "")
           s = s.replace("public class MainActivity extends Activity {", "public class MainActivity extends androidx.fragment.app.FragmentActivity {")
           s = s.replace("createChannel(); askNotificationPermission(); render(); requestLocation();", "createChannel(); askNotificationPermission(); render(); requestLocation(); if(!Double.isNaN(lat)) PrayerCountdownService.start(this);")
           s = s.replace("PrayerScheduler.schedule(this,lat,lon);Toast.makeText", "PrayerScheduler.schedule(this,lat,lon);PrayerCountdownService.start(this);Toast.makeText")
@@ -117,8 +117,8 @@ jobs:
           }
           """)
           p = base / "AndroidManifest.xml"
-          s = p.read_text().replace('<uses-permission android:name="android.permission.USE_BIOMETRIC" />', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />')
-          s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>\\n        <receiver android:name=".PrayerReminderReceiver"')
+          s = p.read_text().replace('<uses-permission android:name="android.permission.USE_BIOMETRIC" />', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />' + chr(10) + '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />' + chr(10) + '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />')
+          s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>' + chr(10) + '        <receiver android:name=".PrayerReminderReceiver"')
           p.write_text(s)
           PY
       - name: Build debug APK

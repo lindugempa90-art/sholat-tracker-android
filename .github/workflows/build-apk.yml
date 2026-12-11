@@ -121,8 +121,24 @@ jobs:
           s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>' + chr(10) + '        <receiver android:name=".PrayerReminderReceiver"')
           p.write_text(s)
           PY
+      - name: Align Kotlin standard library versions
+        run: |
+          cat > /tmp/sholat-tracker-init.gradle <<'EOF'
+          allprojects {
+              configurations.configureEach {
+                  resolutionStrategy.eachDependency { details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' &&
+                          (details.requested.name == 'kotlin-stdlib-jdk7' ||
+                           details.requested.name == 'kotlin-stdlib-jdk8')) {
+                          details.useVersion '1.8.22'
+                          details.because 'Align Kotlin standard library modules to avoid duplicate classes'
+                      }
+                  }
+              }
+          }
+          EOF
       - name: Build debug APK
-        run: gradle -p SholatTracker assembleDebug --no-daemon
+        run: gradle -p SholatTracker assembleDebug --no-daemon --init-script /tmp/sholat-tracker-init.gradle
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

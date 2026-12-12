@@ -24,6 +24,15 @@ jobs:
           gradle-version: '8.9'
       - name: Extract Android project
         run: unzip -o SholatTracker-source.zip -d .
+      - name: Inspect attendance storage source
+        run: |
+          echo "=== SOURCE FILE LIST ==="
+          find SholatTracker/app/src/main -type f | sort
+          echo "=== JAVA AND KOTLIN SOURCE ==="
+          find SholatTracker/app/src/main -type f \\( -name '*.java' -o -name '*.kt' -o -name '*.xml' \\) -print0 | while IFS= read -r -d '' file; do
+            echo "===== FILE: $file ====="
+            sed -n '1,260p' "$file"
+          done
       - name: Add persistent prayer countdown notification
         run: |
           python3 - <<'PY'

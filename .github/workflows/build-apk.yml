@@ -414,6 +414,76 @@ jobs:
           s = s.replace('<receiver android:name=".PrayerReminderReceiver"', '<service android:name=".PrayerCountdownService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menampilkan hitung mundur waktu sholat berikutnya secara persisten kepada pengguna." /></service>' + chr(10) + '        <receiver android:name=".DailyRefreshReceiver" android:enabled="true" android:exported="false" />' + chr(10) + '        <receiver android:name=".PrayerReminderReceiver"')
           p.write_text(s)
           PY
+      - name: Improve monthly attendance report
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
+          s=p.read_text()
+          start=s.find("private void showStats(){")
+          end=s.find("private void showHistory(){",start)
+          if start<0 or end<0: raise SystemExit("Metode statistik/riwayat tidak ditemukan")
+          method = r"""
+              private void showStats(){
+                java.util.Calendar now=java.util.Calendar.getInstance();
+                java.util.Calendar first=(java.util.Calendar)now.clone();
+                first.set(java.util.Calendar.DAY_OF_MONTH,1);
+                String startDay=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(first.getTime());
+                String endDay=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(now.getTime());
+                int elapsed=now.get(java.util.Calendar.DAY_OF_MONTH);
+                String[] names={"Subuh","Dzuhur","Ashar","Maghrib","Isya"};
+                int[] counts=new int[5];
+                int complete=0,partial=0;
+                android.database.Cursor c=db.getReadableDatabase().rawQuery(
+                  "SELECT day,COUNT(DISTINCT prayer) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY day",
+                  new String[]{startDay,endDay});
+                while(c.moveToNext()){
+                  int n=c.getInt(1);
+                  if(n>=5)complete++;else if(n>0)partial++;
+                }
+                c.close();
+                c=db.getReadableDatabase().rawQuery(
+                  "SELECT prayer,COUNT(DISTINCT day) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY prayer",
+                  new String[]{startDay,endDay});
+                while(c.moveToNext()){
+                  String name=c.getString(0);
+                  for(int i=0;i<names.length;i++)if(names[i].equals(name))counts[i]=c.getInt(1);
+                }
+                c.close();
+                int empty=Math.max(0,elapsed-complete-partial);
+                int total=0;for(int n:counts)total+=n;
+                int percent=elapsed==0?0:Math.round(total*100f/(elapsed*5f));
+                String monthName=new java.text.SimpleDateFormat("MMMM yyyy",new java.util.Locale("id","ID")).format(now.getTime());
+                android.widget.LinearLayout panel=new android.widget.LinearLayout(this);
+                panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+                panel.setPadding(dp(18),dp(12),dp(18),dp(12));
+                android.widget.TextView intro=new android.widget.TextView(this);
+                intro.setText("Periode "+monthName+"\\nTanggal dihitung: 1–"+elapsed+"\\nKelengkapan sholat: "+percent+"%");
+                intro.setTextSize(16);intro.setTextColor(0xFF202124);intro.setLineSpacing(dp(5),1f);panel.addView(intro);
+                android.widget.ProgressBar overall=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                overall.setMax(100);overall.setProgress(percent);
+                android.widget.LinearLayout.LayoutParams op=new android.widget.LinearLayout.LayoutParams(-1,dp(10));op.topMargin=dp(10);op.bottomMargin=dp(12);panel.addView(overall,op);
+                android.widget.TextView days=new android.widget.TextView(this);
+                days.setText("RINGKASAN HARI\\n\\n🟢 Lengkap 5 waktu: "+complete+" hari\\n🟡 Absensi sebagian: "+partial+" hari\\n⚪ Belum ada absensi: "+empty+" hari");
+                days.setTextSize(15);days.setTextColor(0xFF303030);days.setLineSpacing(dp(5),1f);panel.addView(days);
+                android.widget.TextView heading=new android.widget.TextView(this);
+                heading.setText("\\nABSENSI PER WAKTU SHOLAT");heading.setTextSize(15);heading.setTypeface(null,1);
+                heading.setTextColor(0xFF202124);panel.addView(heading);
+                for(int i=0;i<names.length;i++){
+                  android.widget.TextView label=new android.widget.TextView(this);
+                  label.setText(names[i]+"  ·  "+counts[i]+" dari "+elapsed+" hari");
+                  label.setTextSize(14);label.setTextColor(0xFF303030);label.setPadding(0,dp(10),0,dp(4));panel.addView(label);
+                  android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                  bar.setMax(Math.max(1,elapsed));bar.setProgress(Math.min(elapsed,counts[i]));
+                  panel.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,dp(8)));
+                }
+                android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+                new android.app.AlertDialog.Builder(this).setTitle("Rekap Absensi Bulanan").setView(scroll).setPositiveButton("Tutup",null).show();
+              }
+          """
+          s=s[:start]+method+s[end:]
+          p.write_text(s)
+          PY
       - name: Align Kotlin standard library versions
         run: |
           cat > /tmp/sholat-tracker-init.gradle <<'EOF'

@@ -177,7 +177,7 @@ jobs:
                   String key=new java.text.SimpleDateFormat("yyyy-MM",java.util.Locale.US).format(month.getTime())+String.format(java.util.Locale.US,"-%02d",day);
                   int count=attendance.containsKey(key)?attendance.get(key):0;
                   android.widget.TextView cell=new android.widget.TextView(this);
-                  cell.setText(day+"\n"+count+"/5");cell.setGravity(android.view.Gravity.CENTER);
+                  cell.setText(day+"\\n"+count+"/5");cell.setGravity(android.view.Gravity.CENTER);
                   cell.setTextSize(13);cell.setPadding(0,dp(9),0,dp(9));
                   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
                   bg.setCornerRadius(dp(8));

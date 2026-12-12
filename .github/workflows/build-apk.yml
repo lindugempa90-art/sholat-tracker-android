@@ -490,14 +490,14 @@ jobs:
           from pathlib import Path
           p=Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
           s=p.read_text()
-          import re
-          pattern=r'else if\\(requestCode==202\\)\\s*\\{.*?\\}\\s*\\}'
-          match=re.search(pattern,s,re.S)
-          if not match: raise SystemExit("Cabang restore pada onActivityResult tidak ditemukan")
-          block=match.group(0)
-          if "requestCode==203" not in block:
-            block=block[:-1]+'else if(requestCode==203){writeMonthlyPdf(uri);}}'
-            s=s[:match.start()]+block+s[match.end():]
+          marker='protected void onActivityResult('
+          if "requestCode==203 && resultCode==RESULT_OK" not in s:
+            pos=s.find(marker)
+            if pos<0: raise SystemExit("Metode onActivityResult tidak ditemukan")
+            brace=s.find("{",pos)
+            if brace<0: raise SystemExit("Awal metode onActivityResult tidak ditemukan")
+            injection='\n        if(requestCode==203 && resultCode==RESULT_OK && data!=null && data.getData()!=null){writeMonthlyPdf(data.getData());return;}\n'
+            s=s[:brace+1]+injection+s[brace+1:]
           old='''                new android.app.AlertDialog.Builder(this).setTitle("Rekap Absensi Bulanan").setView(scroll).setPositiveButton("Tutup",null).show();
               }
           '''

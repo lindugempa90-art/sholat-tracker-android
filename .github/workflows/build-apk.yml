@@ -165,19 +165,19 @@ jobs:
                   new String[]{first,end});
                 while(c.moveToNext())attendance.put(c.getString(0),c.getInt(1));c.close();
                 android.widget.LinearLayout panel=new android.widget.LinearLayout(this);
-                panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+                panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setBackgroundColor(android.graphics.Color.WHITE);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
                 String monthName=new java.text.SimpleDateFormat("MMMM yyyy",new java.util.Locale("id","ID")).format(month.getTime());
                 android.widget.TextView heading=new android.widget.TextView(this);heading.setText(monthName);
-                heading.setTextSize(18);heading.setGravity(android.view.Gravity.CENTER);heading.setPadding(0,0,0,dp(12));panel.addView(heading);
-                android.widget.GridLayout grid=new android.widget.GridLayout(this);grid.setColumnCount(7);
+                heading.setTextSize(18);heading.setTextColor(android.graphics.Color.BLACK);heading.setGravity(android.view.Gravity.CENTER);heading.setPadding(0,0,0,dp(12));panel.addView(heading);
+                android.widget.GridLayout grid=new android.widget.GridLayout(this);grid.setColumnCount(7);grid.setUseDefaultMargins(false);grid.setAlignmentMode(android.widget.GridLayout.ALIGN_BOUNDS);
                 String[] weekdays={"Sen","Sel","Rab","Kam","Jum","Sab","Min"};
-                for(String wd:weekdays){android.widget.TextView t=new android.widget.TextView(this);t.setText(wd);t.setGravity(android.view.Gravity.CENTER);t.setTextSize(12);t.setPadding(0,dp(8),0,dp(8));grid.addView(t,new android.widget.GridLayout.LayoutParams());}
+                for(String wd:weekdays){android.widget.TextView t=new android.widget.TextView(this);t.setText(wd);t.setTextColor(android.graphics.Color.BLACK);t.setGravity(android.view.Gravity.CENTER);t.setTextSize(12);t.setPadding(0,dp(8),0,dp(8));grid.addView(t,new android.widget.GridLayout.LayoutParams());}
                 for(int i=0;i<offset;i++){android.view.View blank=new android.view.View(this);grid.addView(blank,new android.widget.GridLayout.LayoutParams());}
                 for(int day=1;day<=days;day++){
                   String key=new java.text.SimpleDateFormat("yyyy-MM",java.util.Locale.US).format(month.getTime())+String.format(java.util.Locale.US,"-%02d",day);
                   int count=attendance.containsKey(key)?attendance.get(key):0;
                   android.widget.TextView cell=new android.widget.TextView(this);
-                  cell.setText(day+"\\n"+count+"/5");cell.setGravity(android.view.Gravity.CENTER);
+                  cell.setText(day+"\\n"+count+"/5");cell.setTextColor(android.graphics.Color.BLACK);cell.setGravity(android.view.Gravity.CENTER);
                   cell.setTextSize(13);cell.setPadding(0,dp(9),0,dp(9));
                   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
                   bg.setCornerRadius(dp(8));
@@ -189,7 +189,7 @@ jobs:
                 }
                 panel.addView(grid);
                 android.widget.TextView legend=new android.widget.TextView(this);
-                legend.setText("\\nHijau: lengkap 5 waktu     Kuning: sudah ada absensi     Abu-abu: belum ada");
+                legend.setText("\\nHijau: lengkap 5 waktu     Kuning: sudah ada absensi     Abu-abu: belum ada");legend.setTextColor(android.graphics.Color.DKGRAY);
                 legend.setTextSize(12);legend.setPadding(0,dp(12),0,0);panel.addView(legend);
                 android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
                 new android.app.AlertDialog.Builder(this).setTitle("Kalender Absensi").setView(scroll).setPositiveButton("Tutup",null).show();

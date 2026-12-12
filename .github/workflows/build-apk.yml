@@ -24,23 +24,72 @@ jobs:
           gradle-version: '8.9'
       - name: Extract Android project
         run: unzip -o SholatTracker-source.zip -d .
-      - name: Inspect attendance storage source
+      - name: Add attendance backup and restore
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          root = Path("SholatTracker/app/src/main")
-          print("=== SOURCE FILE LIST ===")
-          for p in sorted(root.rglob("*")):
-              if p.is_file():
-                  print(p)
-          print("=== JAVA, KOTLIN AND XML SOURCE ===")
-          for p in sorted(root.rglob("*")):
-              if p.is_file() and p.suffix in (".java", ".kt", ".xml"):
-                  print(f"===== FILE: {p} =====")
-                  try:
-                      print(p.read_text())
-                  except Exception as e:
-                      print(f"[READ ERROR: {e}]")
+          p = Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
+          s = p.read_text()
+          s = s.replace("import android.location.Location;", "import android.location.Location;\\nimport android.net.Uri;")
+          s = s.replace("import java.text.SimpleDateFormat;", "import java.text.SimpleDateFormat;\\nimport java.io.ByteArrayOutputStream;\\nimport java.io.InputStream;\\nimport java.io.OutputStream;\\nimport java.nio.charset.StandardCharsets;\\nimport org.json.JSONArray;\\nimport org.json.JSONObject;")
+          s = s.replace('Button history=btn("RIWAYAT ABSENSI");', 'Button backup=btn("CADANGKAN DATA ABSENSI");backup.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"SholatTracker-backup.json");startActivityForResult(i,201);});LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(12);root.addView(backup,bp);\\n        Button restore=btn("PULIHKAN DATA ABSENSI");restore.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,202);});LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(-1,-2);up.topMargin=dp(8);root.addView(restore,up);\\n        Button history=btn("RIWAYAT ABSENSI");')
+          marker = '    private void showHistory(){'
+          methods = '''
+              @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+                super.onActivityResult(requestCode,resultCode,data);
+                if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+                Uri uri=data.getData();
+                try{
+                  if(requestCode==201){
+                    JSONObject backup=db.exportJson();
+                    try(OutputStream out=getContentResolver().openOutputStream(uri)){
+                      if(out==null)throw new java.io.IOException("Tidak dapat membuka file tujuan");
+                      out.write(backup.toString(2).getBytes(StandardCharsets.UTF_8));
+                    }
+                    Toast.makeText(this,"Backup absensi berhasil disimpan",Toast.LENGTH_LONG).show();
+                  }else if(requestCode==202){
+                    new android.app.AlertDialog.Builder(this).setTitle("Pulihkan data absensi")
+                      .setMessage("Data dari file akan digabungkan dengan riwayat yang ada. Catatan lama tidak dihapus. Lanjutkan?")
+                      .setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(uri)).show();
+                  }
+                }catch(Exception e){Toast.makeText(this,"Gagal memproses file: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+              }
+              private void restoreBackup(Uri uri){
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                  if(in==null)throw new java.io.IOException("File tidak dapat dibaca");
+                  ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+                  while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);
+                  JSONObject data=new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+                  int count=db.restoreJson(data);refreshRows();
+                  Toast.makeText(this,count+" catatan berhasil dipulihkan/digabungkan",Toast.LENGTH_LONG).show();
+                }catch(Exception e){Toast.makeText(this,"Restore gagal. Pastikan file backup valid. "+e.getMessage(),Toast.LENGTH_LONG).show();}
+              }
+          '''
+          if marker not in s: raise SystemExit("Tidak menemukan lokasi metode riwayat")
+          s = s.replace(marker, methods + marker)
+          old = 'static class DB extends SQLiteOpenHelper{DB(Context c){super(c,"sholat_tracker.db",null,1);}'
+          new = '''static class DB extends SQLiteOpenHelper{
+            DB(Context c){super(c,"sholat_tracker.db",null,1);}
+            JSONObject exportJson() throws Exception {
+              JSONObject root=new JSONObject();root.put("app","Sholat Tracker");root.put("version",1);
+              root.put("created_at",System.currentTimeMillis());JSONArray records=new JSONArray();
+              Cursor c=getReadableDatabase().rawQuery("SELECT day,prayer,timestamp FROM attendance ORDER BY day,timestamp",null);
+              try{while(c.moveToNext()){JSONObject row=new JSONObject();row.put("day",c.getString(0));row.put("prayer",c.getString(1));row.put("timestamp",c.getLong(2));records.put(row);}}finally{c.close();}
+              root.put("attendance",records);return root;
+            }
+            int restoreJson(JSONObject root) throws Exception {
+              if(root.optInt("version",-1)!=1||!"Sholat Tracker".equals(root.optString("app")))throw new IllegalArgumentException("Format atau versi backup tidak dikenali");
+              JSONArray records=root.getJSONArray("attendance");if(records.length()>100000)throw new IllegalArgumentException("Jumlah data tidak wajar");
+              SQLiteDatabase d=getWritableDatabase();int added=0;d.beginTransaction();
+              try{for(int i=0;i<records.length();i++){JSONObject row=records.getJSONObject(i);String day=row.getString("day"),prayer=row.getString("prayer");long ts=row.getLong("timestamp");
+                if(!day.matches("\\d{4}-\\d{2}-\\d{2}")||!java.util.Arrays.asList("Subuh","Dzuhur","Ashar","Maghrib","Isya").contains(prayer)||ts<=0)throw new IllegalArgumentException("Isi backup tidak valid");
+                ContentValues v=new ContentValues();v.put("day",day);v.put("prayer",prayer);v.put("timestamp",ts);
+                if(d.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)added++;
+              }d.setTransactionSuccessful();}finally{d.endTransaction();}return added;
+            }'''
+          if old not in s: raise SystemExit("DB class marker not found")
+          s = s.replace(old,new)
+          p.write_text(s)
           PY
       - name: Add persistent prayer countdown notification
         run: |

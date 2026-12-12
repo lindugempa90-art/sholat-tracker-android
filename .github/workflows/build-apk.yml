@@ -30,9 +30,9 @@ jobs:
           from pathlib import Path
           p = Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
           s = p.read_text()
-          s = s.replace("import android.location.Location;", "import android.location.Location;\\nimport android.net.Uri;")
-          s = s.replace("import java.text.SimpleDateFormat;", "import java.text.SimpleDateFormat;\\nimport java.io.ByteArrayOutputStream;\\nimport java.io.InputStream;\\nimport java.io.OutputStream;\\nimport java.nio.charset.StandardCharsets;\\nimport org.json.JSONArray;\\nimport org.json.JSONObject;")
-          s = s.replace('Button history=btn("RIWAYAT ABSENSI");', 'Button backup=btn("CADANGKAN DATA ABSENSI");backup.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"SholatTracker-backup.json");startActivityForResult(i,201);});LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(12);root.addView(backup,bp);\\n        Button restore=btn("PULIHKAN DATA ABSENSI");restore.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,202);});LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(-1,-2);up.topMargin=dp(8);root.addView(restore,up);\\n        Button history=btn("RIWAYAT ABSENSI");')
+          s = s.replace("import android.location.Location;", "import android.location.Location;\nimport android.net.Uri;")
+          s = s.replace("import java.text.SimpleDateFormat;", "import java.text.SimpleDateFormat;\nimport java.io.ByteArrayOutputStream;\nimport java.io.InputStream;\nimport java.io.OutputStream;\nimport java.nio.charset.StandardCharsets;\nimport org.json.JSONArray;\nimport org.json.JSONObject;")
+          s = s.replace('Button history=btn("RIWAYAT ABSENSI");', 'Button backup=btn("CADANGKAN DATA ABSENSI");backup.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"SholatTracker-backup.json");startActivityForResult(i,201);});LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=dp(12);root.addView(backup,bp);\n        Button restore=btn("PULIHKAN DATA ABSENSI");restore.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,202);});LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(-1,-2);up.topMargin=dp(8);root.addView(restore,up);\n        Button history=btn("RIWAYAT ABSENSI");')
           marker = '    private void showHistory(){'
           methods = '''
               @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -82,7 +82,7 @@ jobs:
               JSONArray records=root.getJSONArray("attendance");if(records.length()>100000)throw new IllegalArgumentException("Jumlah data tidak wajar");
               SQLiteDatabase d=getWritableDatabase();int added=0;d.beginTransaction();
               try{for(int i=0;i<records.length();i++){JSONObject row=records.getJSONObject(i);String day=row.getString("day"),prayer=row.getString("prayer");long ts=row.getLong("timestamp");
-                if(!day.matches("\\d{4}-\\d{2}-\\d{2}")||!java.util.Arrays.asList("Subuh","Dzuhur","Ashar","Maghrib","Isya").contains(prayer)||ts<=0)throw new IllegalArgumentException("Isi backup tidak valid");
+                if(!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")||!java.util.Arrays.asList("Subuh","Dzuhur","Ashar","Maghrib","Isya").contains(prayer)||ts<=0)throw new IllegalArgumentException("Isi backup tidak valid");
                 ContentValues v=new ContentValues();v.put("day",day);v.put("prayer",prayer);v.put("timestamp",ts);
                 if(d.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)added++;
               }d.setTransactionSuccessful();}finally{d.endTransaction();}return added;

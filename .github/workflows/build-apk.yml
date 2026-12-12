@@ -201,6 +201,91 @@ jobs:
             s=s.replace(marker,method+chr(10)+marker,1)
           p.write_text(s)
           PY
+      - name: Rebuild attendance calendar using weighted rows
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
+          s=p.read_text()
+          start=s.find("private void showCalendar(){")
+          end=s.find("private void showStats(){", start)
+          if start<0 or end<0: raise SystemExit("Metode kalender/statistik tidak ditemukan")
+          method = r"""private void showCalendar(){
+            java.util.Calendar month=java.util.Calendar.getInstance();
+            month.set(java.util.Calendar.DAY_OF_MONTH,1);
+            int days=month.getActualMaximum(java.util.Calendar.DAY_OF_MONTH);
+            int offset=(month.get(java.util.Calendar.DAY_OF_WEEK)+5)%7;
+            String first=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(month.getTime());
+            java.util.Calendar last=(java.util.Calendar)month.clone();last.set(java.util.Calendar.DAY_OF_MONTH,days);
+            String end=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(last.getTime());
+            java.util.HashMap<String,Integer> attendance=new java.util.HashMap<>();
+            android.database.Cursor c=db.getReadableDatabase().rawQuery(
+              "SELECT day,COUNT(DISTINCT prayer) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY day",
+              new String[]{first,end});
+            while(c.moveToNext())attendance.put(c.getString(0),c.getInt(1));c.close();
+
+            android.widget.LinearLayout panel=new android.widget.LinearLayout(this);
+            panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+            panel.setBackgroundColor(android.graphics.Color.WHITE);
+            panel.setPadding(dp(10),dp(10),dp(10),dp(10));
+            String monthName=new java.text.SimpleDateFormat("MMMM yyyy",new java.util.Locale("id","ID")).format(month.getTime());
+            android.widget.TextView heading=new android.widget.TextView(this);
+            heading.setText(monthName);heading.setTextColor(0xFF202124);heading.setTextSize(18);
+            heading.setGravity(android.view.Gravity.CENTER);heading.setPadding(0,dp(4),0,dp(14));panel.addView(heading);
+
+            String[] weekdays={"Sen","Sel","Rab","Kam","Jum","Sab","Min"};
+            android.widget.LinearLayout week=new android.widget.LinearLayout(this);
+            week.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            for(String wd:weekdays){
+              android.widget.TextView t=new android.widget.TextView(this);t.setText(wd);
+              t.setTextColor(0xFF202124);t.setTextSize(12);t.setGravity(android.view.Gravity.CENTER);
+              t.setTypeface(null,1);week.addView(t,new android.widget.LinearLayout.LayoutParams(0,dp(34),1f));
+            }
+            panel.addView(week);
+
+            int cellIndex=0;
+            android.widget.LinearLayout row=null;
+            for(int slot=0;slot<42;slot++){
+              if(slot%7==0){
+                row=new android.widget.LinearLayout(this);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                android.widget.LinearLayout.LayoutParams rp=new android.widget.LinearLayout.LayoutParams(-1,dp(62));
+                rp.bottomMargin=dp(3);panel.addView(row,rp);
+              }
+              int day=slot-offset+1;
+              android.widget.TextView cell=new android.widget.TextView(this);
+              cell.setGravity(android.view.Gravity.CENTER);
+              cell.setTextColor(0xFF202124);cell.setTextSize(13);
+              android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+              bg.setCornerRadius(dp(7));
+              if(day>=1&&day<=days){
+                String key=new java.text.SimpleDateFormat("yyyy-MM",java.util.Locale.US).format(month.getTime())+String.format(java.util.Locale.US,"-%02d",day);
+                int count=attendance.containsKey(key)?attendance.get(key):0;
+                cell.setText(day+"\\n"+count+"/5");
+                if(count>=5)bg.setColor(0xFFDDF3E3);
+                else if(count>0)bg.setColor(0xFFFFF0CC);
+                else bg.setColor(0xFFF0F0F0);
+              }else{
+                cell.setText("");bg.setColor(android.graphics.Color.WHITE);
+              }
+              cell.setBackground(bg);
+              android.widget.LinearLayout.LayoutParams cp=new android.widget.LinearLayout.LayoutParams(0,-1,1f);
+              cp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(cell,cp);
+            }
+            android.widget.TextView legend=new android.widget.TextView(this);
+            legend.setText("Hijau: lengkap 5 waktu   Kuning: ada absensi   Abu-abu: belum ada");
+            legend.setTextColor(0xFF424242);legend.setTextSize(12);
+            legend.setPadding(dp(2),dp(12),dp(2),dp(6));panel.addView(legend);
+            android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+            scroll.setFillViewport(true);scroll.addView(panel);
+            new android.app.AlertDialog.Builder(this).setTitle("Kalender Absensi")
+              .setView(scroll).setPositiveButton("Tutup",null).show();
+          }
+          """
+          s=s[:start]+method+s[end:]
+          p.write_text(s)
+          PY
       - name: Add persistent prayer countdown notification
         run: |
           python3 - <<'PY'

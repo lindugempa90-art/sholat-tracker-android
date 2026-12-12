@@ -136,7 +136,7 @@ jobs:
           if "private void showStats()" not in s:
             marker = "    private void showHistory(){"
             if marker not in s: raise SystemExit("Lokasi metode riwayat tidak ditemukan")
-            s=s.replace(marker,method+"\\n"+marker,1)
+            s=s.replace(marker,method+chr(10)+marker,1)
           p.write_text(s)
           PY
       - name: Add persistent prayer countdown notification

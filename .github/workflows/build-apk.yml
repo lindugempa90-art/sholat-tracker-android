@@ -584,7 +584,7 @@ jobs:
             finish+=len(".show();")
             method_end=s.find("private void showHistory(){",finish)
             if method_end<0: raise SystemExit("Batas metode showHistory tidak ditemukan setelah dialog PDF")
-            s=s[:start]+new.strip()+"\\n\\n              "+s[method_end:]
+            s=s[:start]+new.strip()+chr(10)+chr(10)+"              "+s[method_end:]
           p.write_text(s)
           PY
       - name: Align Kotlin standard library versions

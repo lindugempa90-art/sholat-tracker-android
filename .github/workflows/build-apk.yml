@@ -582,7 +582,10 @@ jobs:
             finish=s.find(".show();",start)
             if finish<0: raise SystemExit("Akhir dialog rekap bulanan tidak ditemukan")
             finish+=len(".show();")
-            s=s[:start]+new.strip()+s[finish:]
+            method_end=s.find("\n              }\n          ",finish)
+            if method_end<0: raise SystemExit("Penutup metode showStats tidak ditemukan setelah dialog PDF")
+            method_end+=len("\n              }")
+            s=s[:start]+new.strip()+s[method_end:]
           p.write_text(s)
           PY
       - name: Align Kotlin standard library versions

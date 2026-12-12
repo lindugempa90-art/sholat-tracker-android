@@ -484,6 +484,108 @@ jobs:
           s=s[:start]+method+s[end:]
           p.write_text(s)
           PY
+      - name: Add monthly attendance PDF export
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
+          s=p.read_text()
+          old='''                  }else if(requestCode==202){
+                    new android.app.AlertDialog.Builder(this).setTitle("Pulihkan data absensi")
+                      .setMessage("Data dari file akan digabungkan dengan riwayat yang ada. Catatan lama tidak dihapus. Lanjutkan?")
+                      .setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(uri)).show();
+                  }'''
+          new='''                  }else if(requestCode==202){
+                    new android.app.AlertDialog.Builder(this).setTitle("Pulihkan data absensi")
+                      .setMessage("Data dari file akan digabungkan dengan riwayat yang ada. Catatan lama tidak dihapus. Lanjutkan?")
+                      .setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(uri)).show();
+                  }else if(requestCode==203){
+                    writeMonthlyPdf(uri);
+                  }'''
+          if old not in s: raise SystemExit("Cabang restore pada onActivityResult tidak ditemukan")
+          if "writeMonthlyPdf(uri)" not in s: s=s.replace(old,new,1)
+          old='''                new android.app.AlertDialog.Builder(this).setTitle("Rekap Absensi Bulanan").setView(scroll).setPositiveButton("Tutup",null).show();
+              }
+          '''
+          new='''                android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Rekap Absensi Bulanan").setView(scroll).setPositiveButton("Tutup",null).setNeutralButton("Ekspor PDF",null).create();
+                dialog.setOnShowListener(v->dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w->{
+                  Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType("application/pdf");
+                  String filename="Rekap-Absensi-"+new java.text.SimpleDateFormat("yyyy-MM",java.util.Locale.US).format(now.getTime())+".pdf";
+                  intent.putExtra(Intent.EXTRA_TITLE,filename);startActivityForResult(intent,203);
+                }));
+                dialog.show();
+              }
+              private void writeMonthlyPdf(android.net.Uri uri){
+                android.graphics.pdf.PdfDocument pdf=new android.graphics.pdf.PdfDocument();
+                android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                android.graphics.pdf.PdfDocument.Page page=null;
+                try{
+                  java.util.Calendar now=java.util.Calendar.getInstance();
+                  int year=now.get(java.util.Calendar.YEAR),month=now.get(java.util.Calendar.MONTH);
+                  int elapsed=now.get(java.util.Calendar.DAY_OF_MONTH);
+                  java.util.Calendar first=(java.util.Calendar)now.clone();first.set(java.util.Calendar.DAY_OF_MONTH,1);
+                  String startDay=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(first.getTime());
+                  String endDay=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(now.getTime());
+                  String monthName=new java.text.SimpleDateFormat("MMMM yyyy",new java.util.Locale("id","ID")).format(now.getTime());
+                  android.database.Cursor c=db.getReadableDatabase().rawQuery(
+                    "SELECT day,COUNT(DISTINCT prayer) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day",
+                    new String[]{startDay,endDay});
+                  java.util.HashMap<String,Integer> daily=new java.util.LinkedHashMap<>();
+                  int complete=0,partial=0;
+                  while(c.moveToNext()){int n=c.getInt(1);daily.put(c.getString(0),n);if(n>=5)complete++;else if(n>0)partial++;}
+                  c.close();
+                  String[] names={"Subuh","Dzuhur","Ashar","Maghrib","Isya"};int[] counts=new int[5];
+                  c=db.getReadableDatabase().rawQuery("SELECT prayer,COUNT(DISTINCT day) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY prayer",new String[]{startDay,endDay});
+                  while(c.moveToNext())for(int i=0;i<names.length;i++)if(names[i].equals(c.getString(0)))counts[i]=c.getInt(1);
+                  c.close();
+                  int total=0;for(int n:counts)total+=n;
+                  int percent=elapsed==0?0:Math.round(total*100f/(elapsed*5f));
+                  int empty=Math.max(0,elapsed-complete-partial);
+                  int y=64,pageNo=1;
+                  page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,pageNo).create());
+                  android.graphics.Canvas canvas=page.getCanvas();
+                  paint.setColor(0xFF172B4D);paint.setTextSize(22);paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+                  canvas.drawText("SHOLAT TRACKER",40,y,paint);y+=34;
+                  paint.setColor(0xFF333333);paint.setTextSize(17);canvas.drawText("Rekap Absensi Bulanan",40,y,paint);y+=26;
+                  paint.setTextSize(12);paint.setTypeface(android.graphics.Typeface.create("sans-serif",0));
+                  canvas.drawText("Periode: "+monthName,40,y,paint);y+=20;
+                  canvas.drawText("Tanggal dihitung: 1 sampai "+elapsed,40,y,paint);y+=28;
+                  paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+                  canvas.drawText("RINGKASAN",40,y,paint);y+=20;paint.setTypeface(android.graphics.Typeface.create("sans-serif",0));
+                  canvas.drawText("Kelengkapan sholat: "+percent+"%",40,y,paint);y+=18;
+                  canvas.drawText("Hari lengkap (5 waktu): "+complete,40,y,paint);y+=18;
+                  canvas.drawText("Hari sebagian: "+partial,40,y,paint);y+=18;
+                  canvas.drawText("Belum ada absensi: "+empty,40,y,paint);y+=28;
+                  paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+                  canvas.drawText("ABSENSI PER WAKTU SHOLAT",40,y,paint);y+=21;
+                  paint.setTypeface(android.graphics.Typeface.create("sans-serif",0));
+                  for(int i=0;i<names.length;i++){canvas.drawText(names[i]+": "+counts[i]+" dari "+elapsed+" hari",48,y,paint);y+=18;}
+                  y+=12;paint.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+                  canvas.drawText("RINCIAN HARIAN",40,y,paint);y+=22;paint.setTypeface(android.graphics.Typeface.create("sans-serif",0));
+                  java.text.SimpleDateFormat dateFmt=new java.text.SimpleDateFormat("dd MMM yyyy",new java.util.Locale("id","ID"));
+                  for(int d=1;d<=elapsed;d++){
+                    if(y>790){pdf.finishPage(page);pageNo++;page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,pageNo).create());canvas=page.getCanvas();y=55;}
+                    java.util.Calendar date=(java.util.Calendar)first.clone();date.set(java.util.Calendar.DAY_OF_MONTH,d);
+                    String key=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(date.getTime());
+                    int n=daily.containsKey(key)?daily.get(key):0;
+                    canvas.drawText(dateFmt.format(date.getTime())+"    "+n+"/5 waktu sholat",48,y,paint);y+=17;
+                  }
+                  pdf.finishPage(page);
+                  try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)){
+                    if(out==null)throw new java.io.IOException("Tidak dapat menyimpan PDF");
+                    pdf.writeTo(out);
+                  }
+                  Toast.makeText(this,"Rekap PDF berhasil disimpan",Toast.LENGTH_LONG).show();
+                }catch(Exception e){Toast.makeText(this,"Gagal membuat PDF: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+                finally{pdf.close();}
+              }
+          '''
+          if "writeMonthlyPdf(android.net.Uri uri)" not in s:
+            if old not in s: raise SystemExit("Akhir metode rekap bulanan tidak ditemukan")
+            s=s.replace(old,new,1)
+          p.write_text(s)
+          PY
       - name: Align Kotlin standard library versions
         run: |
           cat > /tmp/sholat-tracker-init.gradle <<'EOF'

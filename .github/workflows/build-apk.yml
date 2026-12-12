@@ -91,6 +91,54 @@ jobs:
           s = s.replace(old,new)
           p.write_text(s)
           PY
+      - name: Add prayer statistics dashboard
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
+          s = p.read_text()
+          anchor = 'Button history=btn("RIWAYAT ABSENSI");'
+          addition = '''Button stats=btn("STATISTIK IBADAH");stats.setOnClickListener(v->showStats());LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(12);root.addView(stats,sp);
+                  Button history=btn("RIWAYAT ABSENSI");'''
+          if anchor not in s: raise SystemExit("Tombol riwayat tidak ditemukan")
+          if 'btn("STATISTIK IBADAH")' not in s: s=s.replace(anchor,addition,1)
+          method = """
+              private void showStats(){
+                java.util.Calendar cal=java.util.Calendar.getInstance();
+                String today=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(cal.getTime());
+                cal.set(java.util.Calendar.DAY_OF_MONTH,1);
+                String monthStart=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(cal.getTime());
+                int elapsed=java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH);
+                android.database.sqlite.SQLiteDatabase database=db.getReadableDatabase();
+                int total=0,complete=0;
+                android.database.Cursor c=database.rawQuery("SELECT COUNT(*) FROM attendance WHERE day BETWEEN ? AND ?",new String[]{monthStart,today});
+                if(c.moveToFirst())total=c.getInt(0);c.close();
+                c=database.rawQuery("SELECT COUNT(*) FROM (SELECT day FROM attendance WHERE day BETWEEN ? AND ? GROUP BY day HAVING COUNT(DISTINCT prayer)>=5)",new String[]{monthStart,today});
+                if(c.moveToFirst())complete=c.getInt(0);c.close();
+                String[] names={"Subuh","Dzuhur","Ashar","Maghrib","Isya"};
+                int[] counts=new int[5];
+                c=database.rawQuery("SELECT prayer,COUNT(*) FROM attendance WHERE day BETWEEN ? AND ? GROUP BY prayer",new String[]{monthStart,today});
+                while(c.moveToNext()){String name=c.getString(0);for(int i=0;i<names.length;i++)if(names[i].equals(name))counts[i]=c.getInt(1);}c.close();
+                int percent=Math.min(100,Math.round(total*100f/(elapsed*5f)));
+                android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(8),dp(18),dp(8));
+                android.widget.TextView summary=new android.widget.TextView(this);
+                summary.setText("Periode: "+monthStart+" s.d. "+today+"\\nTotal absensi: "+total+" dari "+(elapsed*5)+" kesempatan\\nKonsistensi bulan ini: "+percent+"%\\nHari lengkap 5 waktu: "+complete+" hari");
+                summary.setTextSize(16);summary.setLineSpacing(dp(5),1f);panel.addView(summary);
+                android.widget.TextView heading=new android.widget.TextView(this);heading.setText("\\nKehadiran per waktu sholat");heading.setTextSize(16);heading.setTypeface(null,1);panel.addView(heading);
+                for(int i=0;i<names.length;i++){
+                  android.widget.TextView label=new android.widget.TextView(this);label.setText(names[i]+"  ·  "+counts[i]+" kali");label.setTextSize(14);label.setPadding(0,dp(8),0,0);panel.addView(label);
+                  android.widget.ProgressBar bar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(elapsed);bar.setProgress(Math.min(elapsed,counts[i]));panel.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,dp(8)));
+                }
+                android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+                new android.app.AlertDialog.Builder(this).setTitle("Statistik Ibadah").setView(scroll).setPositiveButton("Tutup",null).show();
+              }
+          """
+          if "private void showStats()" not in s:
+            marker = "    private void showHistory(){"
+            if marker not in s: raise SystemExit("Lokasi metode riwayat tidak ditemukan")
+            s=s.replace(marker,method+"\\n"+marker,1)
+          p.write_text(s)
+          PY
       - name: Add persistent prayer countdown notification
         run: |
           python3 - <<'PY'

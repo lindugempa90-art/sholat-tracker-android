@@ -490,20 +490,14 @@ jobs:
           from pathlib import Path
           p=Path("SholatTracker/app/src/main/java/id/open/sholattracker/MainActivity.java")
           s=p.read_text()
-          old='''                  }else if(requestCode==202){
-                    new android.app.AlertDialog.Builder(this).setTitle("Pulihkan data absensi")
-                      .setMessage("Data dari file akan digabungkan dengan riwayat yang ada. Catatan lama tidak dihapus. Lanjutkan?")
-                      .setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(uri)).show();
-                  }'''
-          new='''                  }else if(requestCode==202){
-                    new android.app.AlertDialog.Builder(this).setTitle("Pulihkan data absensi")
-                      .setMessage("Data dari file akan digabungkan dengan riwayat yang ada. Catatan lama tidak dihapus. Lanjutkan?")
-                      .setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(uri)).show();
-                  }else if(requestCode==203){
-                    writeMonthlyPdf(uri);
-                  }'''
-          if old not in s: raise SystemExit("Cabang restore pada onActivityResult tidak ditemukan")
-          if "writeMonthlyPdf(uri)" not in s: s=s.replace(old,new,1)
+          import re
+          pattern=r'else if\\(requestCode==202\\)\\s*\\{.*?\\}\\s*\\}'
+          match=re.search(pattern,s,re.S)
+          if not match: raise SystemExit("Cabang restore pada onActivityResult tidak ditemukan")
+          block=match.group(0)
+          if "requestCode==203" not in block:
+            block=block[:-1]+'else if(requestCode==203){writeMonthlyPdf(uri);}}'
+            s=s[:match.start()]+block+s[match.end():]
           old='''                new android.app.AlertDialog.Builder(this).setTitle("Rekap Absensi Bulanan").setView(scroll).setPositiveButton("Tutup",null).show();
               }
           '''

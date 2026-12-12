@@ -576,8 +576,11 @@ jobs:
               }
           '''
           if "writeMonthlyPdf(android.net.Uri uri)" not in s:
-            if old not in s: raise SystemExit("Akhir metode rekap bulanan tidak ditemukan")
-            s=s.replace(old,new,1)
+            import re
+            pattern=r'new android\\.app\\.AlertDialog\\.Builder\\(this\\)\\.setTitle\\("Rekap Absensi Bulanan"\\).*?\\.show\\(\\);\\s*\\n\\s*}'
+            match=re.search(pattern,s,re.DOTALL)
+            if not match: raise SystemExit("Baris dialog rekap bulanan tidak ditemukan untuk diganti")
+            s=s[:match.start()]+new+s[match.end():]
           p.write_text(s)
           PY
       - name: Align Kotlin standard library versions

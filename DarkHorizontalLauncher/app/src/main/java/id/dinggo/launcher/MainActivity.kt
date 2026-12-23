@@ -8,8 +8,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
-import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
@@ -220,30 +220,57 @@ class MainActivity : Activity() {
         var onSwipeUp: (() -> Unit)? = null
         var onSwipeDown: (() -> Unit)? = null
 
-        private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent) = true
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private var startX = 0f
+        private var startY = 0f
+        private var trackingGesture = false
+        private var interceptedGesture = false
 
-            override fun onFling(
-                e1: MotionEvent?,
-                e2: MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (kotlin.math.abs(dy) < dp(70) ||
-                    kotlin.math.abs(dy) < kotlin.math.abs(dx) * 1.3f ||
-                    kotlin.math.abs(velocityY) < dp(250)) return false
-
-                if (dy < 0) onSwipeUp?.invoke() else onSwipeDown?.invoke()
-                return onSwipeUp != null || onSwipeDown != null
+        // Intercept vertical drags from anywhere in this screen, including over app icons.
+        // Horizontal gestures remain available to ViewPager for page navigation.
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.x
+                    startY = event.y
+                    trackingGesture = true
+                    interceptedGesture = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (trackingGesture && !interceptedGesture) {
+                        val dx = event.x - startX
+                        val dy = event.y - startY
+                        if (kotlin.math.abs(dy) > touchSlop &&
+                            kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.15f) {
+                            interceptedGesture = true
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!interceptedGesture) trackingGesture = false
+                }
             }
-        })
+            return interceptedGesture || super.onInterceptTouchEvent(event)
+        }
 
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            detector.onTouchEvent(event)
-            return super.dispatchTouchEvent(event)
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_UP -> {
+                    val dy = event.y - startY
+                    if (kotlin.math.abs(dy) >= dp(60)) {
+                        if (dy < 0) onSwipeUp?.invoke() else onSwipeDown?.invoke()
+                    }
+                    trackingGesture = false
+                    interceptedGesture = false
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    trackingGesture = false
+                    interceptedGesture = false
+                    return true
+                }
+            }
+            return true
         }
     }
 

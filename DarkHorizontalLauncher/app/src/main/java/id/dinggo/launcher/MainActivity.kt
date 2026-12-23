@@ -12,6 +12,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import android.text.Editable
 import android.text.TextWatcher
@@ -96,7 +97,7 @@ class MainActivity : Activity() {
         actions.addView(actionButton("Semua aplikasi") { showDrawer() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(actionButton("Kelola aplikasi") { showHideManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions)
-        setContentView(root)
+        displayRoot(root, -dp(20))
     }
 
     private fun showDrawer() {
@@ -128,7 +129,7 @@ class MainActivity : Activity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        setContentView(root)
+        displayRoot(root, dp(24))
     }
 
     private inner class DrawerAdapter(private val query: String) : PagerAdapter() {
@@ -200,7 +201,19 @@ class MainActivity : Activity() {
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(actionButton("Selesai") { showHome() }, marginParams(-1, dp(48), 0, 10))
-        setContentView(root)
+        displayRoot(root, dp(12))
+    }
+
+    private fun displayRoot(view: View, startOffsetY: Int) {
+        view.alpha = 0f
+        view.translationY = startOffsetY.toFloat()
+        setContentView(view)
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(220L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     private inner class GestureLayout(context: android.content.Context) : LinearLayout(context) {

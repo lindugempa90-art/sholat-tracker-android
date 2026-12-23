@@ -22,10 +22,14 @@ import androidx.viewpager.widget.PagerAdapter
 data class LaunchApp(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(16, 16, 20)
-    private val panel = Color.rgb(29, 29, 36)
-    private val accent = Color.rgb(184, 166, 255)
     private val prefs by lazy { getSharedPreferences("launcher_settings", MODE_PRIVATE) }
+    private val isDarkTheme get() = prefs.getBoolean("dark_mode", true)
+    private val bg get() = if (isDarkTheme) Color.rgb(16, 18, 24) else Color.rgb(246, 247, 251)
+    private val panel get() = if (isDarkTheme) Color.rgb(30, 34, 43) else Color.rgb(255, 255, 255)
+    private val accent get() = if (isDarkTheme) Color.rgb(190, 177, 255) else Color.rgb(91, 76, 180)
+    private val primaryText get() = if (isDarkTheme) Color.rgb(245, 245, 250) else Color.rgb(28, 29, 35)
+    private val secondaryText get() = if (isDarkTheme) Color.rgb(190, 192, 202) else Color.rgb(95, 98, 110)
+    private val mutedText get() = if (isDarkTheme) Color.rgb(135, 139, 151) else Color.rgb(125, 128, 140)
     private val hidden get() = prefs.getStringSet("hidden_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
     private val favorites get() = prefs.getStringSet("favorite_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
     private lateinit var root: LinearLayout
@@ -36,6 +40,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        updateSystemBars()
         loadApps()
         showHome()
     }
@@ -67,43 +72,85 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        root = baseLayout().apply {
-            onSwipeUp = { showDrawer() }
+        root = baseLayout().apply { onSwipeUp = { showDrawer() } }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val clock = TextView(this).apply {
+        top.addView(TextView(this).apply {
+            text = "HOME"
+            textSize = 12f
+            letterSpacing = .18f
+            setTextColor(secondaryText)
+            typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(actionButton(if (isDarkTheme) "☀ Terang" else "☾ Gelap") {
+            prefs.edit().putBoolean("dark_mode", !isDarkTheme).apply()
+            showHome()
+        }, LinearLayout.LayoutParams(-2, dp(42)))
+        root.addView(top, marginParams(-1, dp(44), 0, 18))
+
+        val clockCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+            background = rounded(panel, 28)
+        }
+        clockCard.addView(TextView(this).apply {
+            text = "Selamat datang"
+            textSize = 13f
+            setTextColor(secondaryText)
+        })
+        clockCard.addView(TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-            textSize = 48f
-            setTextColor(Color.WHITE)
+            textSize = 58f
+            setTextColor(primaryText)
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        }
-        val date = TextView(this).apply {
-            text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("id", "ID")).format(java.util.Date())
+        }, marginParams(-1, -2, 0, 0))
+        clockCard.addView(TextView(this).apply {
+            text = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale("id", "ID")).format(java.util.Date())
             textSize = 14f
-            setTextColor(Color.LTGRAY)
-        }
-        root.addView(clock)
-        root.addView(date, marginParams(-1, -2, 0, 6))
+            setTextColor(secondaryText)
+        })
+        root.addView(clockCard, marginParams(-1, dp(168), 0, 18))
+
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(TextView(this).apply {
-            text = "APLIKASI"
+            text = "APLIKASI FAVORIT"
             textSize = 11f
-            letterSpacing = .16f
-            setTextColor(Color.GRAY)
+            letterSpacing = .14f
+            setTextColor(secondaryText)
+            typeface = Typeface.DEFAULT_BOLD
         }, marginParams(-1, -2, 0, 12))
         val pinned = favorites
         val homeApps = if (pinned.isEmpty()) allApps.filter { it.packageName !in hidden }.take(4)
             else allApps.filter { it.packageName in pinned && it.packageName !in hidden }.take(4)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(panel, 26)
+        }
         homeApps.forEach { row.addView(appTile(it, false), LinearLayout.LayoutParams(0, dp(96), 1f)) }
-        root.addView(row, marginParams(-1, dp(96), 0, 14))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        actions.addView(actionButton("Semua aplikasi") { showDrawer() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(row, marginParams(-1, dp(112), 0, 16))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(actionButton("Aplikasi") { showDrawer() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(actionButton("Favorit") { showFavoriteManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(actionButton("Kelola") { showHideManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions)
+        root.addView(TextView(this).apply {
+            text = "Geser ke atas untuk membuka aplikasi"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(mutedText)
+        }, marginParams(-1, dp(30), 0, 0))
         displayRoot(root, -dp(20))
     }
-
     private fun showDrawer() {
         root = baseLayout().apply {
             onSwipeDown = { showHome() }
@@ -250,6 +297,9 @@ class MainActivity : Activity() {
     private fun displayRoot(view: View, startOffsetY: Int) {
         view.alpha = 0f
         view.translationY = startOffsetY.toFloat()
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        updateSystemBars()
         setContentView(view)
         view.animate()
             .alpha(1f)
@@ -315,6 +365,11 @@ class MainActivity : Activity() {
             }
             return true
         }
+    }
+
+    private fun updateSystemBars() {
+        window.decorView.systemUiVisibility = if (isDarkTheme) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
     }
 
     private fun actionButton(label: String, action: () -> Unit) = TextView(this).apply {

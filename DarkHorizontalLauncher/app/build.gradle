@@ -19,6 +19,25 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+
+    // Use a stable private signing key when supplied by GitHub Actions.
+    // Without it, local/debug builds retain the standard Android debug key.
+    def signingStorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+    if (signingStorePath) {
+        signingConfigs {
+            stable {
+                storeFile file(signingStorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.stable
+            }
+        }
+    }
 }
 dependencies {
     implementation 'androidx.viewpager:viewpager:1.0.0'

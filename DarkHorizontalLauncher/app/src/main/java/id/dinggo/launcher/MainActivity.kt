@@ -14,6 +14,7 @@ import android.widget.*
 import android.text.Editable
 import android.text.TextWatcher
 import androidx.viewpager.widget.ViewPager
+import androidx.viewpager.widget.PagerAdapter
 
 data class LaunchApp(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
 
@@ -39,7 +40,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (::root.isInitialized) {
             loadApps()
-            if (::pager.isInitialized) pager.adapter = DrawerAdapter()
+            if (::pager.isInitialized) pager.adapter = DrawerAdapter("")
         }
     }
 
@@ -104,7 +105,7 @@ class MainActivity : Activity() {
         root.addView(header, marginParams(-1, -2, 0, 14))
         val search = EditText(this).apply {
             hint = "Cari aplikasi"; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
-            textSize = 15f; singleLine = true; setPadding(dp(14), 0, dp(14), 0)
+            textSize = 15f; setSingleLine(true); setPadding(dp(14), 0, dp(14), 0)
             background = rounded(panel, 16)
         }
         root.addView(search, marginParams(-1, dp(48), 0, 12))
@@ -124,7 +125,7 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private inner class DrawerAdapter(private val query: String) : android.widget.PagerAdapter() {
+    private inner class DrawerAdapter(private val query: String) : PagerAdapter() {
         private val visible = allApps.filter { it.packageName !in hidden && it.label.contains(query, true) }
         private val pages = visible.chunked(20)
         override fun getCount() = maxOf(1, pages.size)
@@ -156,9 +157,9 @@ class MainActivity : Activity() {
                 try { startActivity(packageManager.getLaunchIntentForPackage(app.packageName)) }
                 catch (_: Exception) { Toast.makeText(this@MainActivity, "Aplikasi tidak dapat dibuka", Toast.LENGTH_SHORT).show() }
             }
-            addView(ImageView(this).apply { setImageDrawable(app.icon) },
+            addView(ImageView(this@MainActivity).apply { setImageDrawable(app.icon) },
                 LinearLayout.LayoutParams(dp(if (compact) 42 else 48), dp(if (compact) 42 else 48)))
-            addView(TextView(this).apply {
+            addView(TextView(this@MainActivity).apply {
                 text = app.label; textSize = if (compact) 10f else 11f
                 setTextColor(Color.WHITE); gravity = Gravity.CENTER; maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END

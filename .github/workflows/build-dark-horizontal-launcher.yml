@@ -1,4 +1,4 @@
-name: Build Dark Horizontal Launcher APK
+name: Build Dark Horizontal Launcher APK - retry
 on:
   push:
     branches: [dark-horizontal-launcher]

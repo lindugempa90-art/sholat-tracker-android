@@ -8,6 +8,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -56,14 +58,16 @@ class MainActivity : Activity() {
             .sortedBy { it.label.lowercase() }
     }
 
-    private fun baseLayout(): LinearLayout = LinearLayout(this).apply {
+    private fun baseLayout(): GestureLayout = GestureLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(22), dp(28), dp(22), dp(18))
         setBackgroundColor(bg)
     }
 
     private fun showHome() {
-        root = baseLayout()
+        root = baseLayout().apply {
+            onSwipeUp = { showDrawer() }
+        }
         val clock = TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
             textSize = 48f
@@ -96,7 +100,9 @@ class MainActivity : Activity() {
     }
 
     private fun showDrawer() {
-        root = baseLayout()
+        root = baseLayout().apply {
+            onSwipeDown = { showHome() }
+        }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         header.addView(TextView(this).apply {
             text = "Aplikasi"; textSize = 25f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
@@ -195,6 +201,37 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(actionButton("Selesai") { showHome() }, marginParams(-1, dp(48), 0, 10))
         setContentView(root)
+    }
+
+    private inner class GestureLayout(context: android.content.Context) : LinearLayout(context) {
+        var onSwipeUp: (() -> Unit)? = null
+        var onSwipeDown: (() -> Unit)? = null
+
+        private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (e1 == null) return false
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (kotlin.math.abs(dy) < dp(70) ||
+                    kotlin.math.abs(dy) < kotlin.math.abs(dx) * 1.3f ||
+                    kotlin.math.abs(velocityY) < dp(250)) return false
+
+                if (dy < 0) onSwipeUp?.invoke() else onSwipeDown?.invoke()
+                return onSwipeUp != null || onSwipeDown != null
+            }
+        })
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            detector.onTouchEvent(event)
+            return super.dispatchTouchEvent(event)
+        }
     }
 
     private fun actionButton(label: String, action: () -> Unit) = TextView(this).apply {

@@ -1,0 +1,214 @@
+package id.dinggo.launcher
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import android.text.Editable
+import android.text.TextWatcher
+import androidx.viewpager.widget.ViewPager
+
+data class LaunchApp(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
+
+class MainActivity : Activity() {
+    private val bg = Color.rgb(16, 16, 20)
+    private val panel = Color.rgb(29, 29, 36)
+    private val accent = Color.rgb(184, 166, 255)
+    private val prefs by lazy { getSharedPreferences("launcher_settings", MODE_PRIVATE) }
+    private val hidden get() = prefs.getStringSet("hidden_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
+    private lateinit var root: LinearLayout
+    private lateinit var pager: ViewPager
+    private var allApps: List<LaunchApp> = emptyList()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        loadApps()
+        showHome()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::root.isInitialized) {
+            loadApps()
+            if (::pager.isInitialized) pager.adapter = DrawerAdapter()
+        }
+    }
+
+    private fun loadApps() {
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        allApps = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .mapNotNull {
+                try { LaunchApp(it.loadLabel(packageManager).toString(), it.activityInfo.packageName, it.loadIcon(packageManager)) }
+                catch (_: Exception) { null }
+            }
+            .filter { it.packageName != packageName }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private fun baseLayout(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(28), dp(22), dp(18))
+        setBackgroundColor(bg)
+    }
+
+    private fun showHome() {
+        root = baseLayout()
+        val clock = TextView(this).apply {
+            text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            textSize = 48f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        }
+        val date = TextView(this).apply {
+            text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("id", "ID")).format(java.util.Date())
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+        }
+        root.addView(clock)
+        root.addView(date, marginParams(-1, -2, 0, 6))
+        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        root.addView(TextView(this).apply {
+            text = "APLIKASI"
+            textSize = 11f
+            letterSpacing = .16f
+            setTextColor(Color.GRAY)
+        }, marginParams(-1, -2, 0, 12))
+        val favorites = allApps.filter { it.packageName !in hidden }.take(4)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        favorites.forEach { row.addView(appTile(it, false), LinearLayout.LayoutParams(0, dp(96), 1f)) }
+        root.addView(row, marginParams(-1, dp(96), 0, 14))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        actions.addView(actionButton("Semua aplikasi") { showDrawer() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(actionButton("Kelola aplikasi") { showHideManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(actions)
+        setContentView(root)
+    }
+
+    private fun showDrawer() {
+        root = baseLayout()
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        header.addView(TextView(this).apply {
+            text = "Aplikasi"; textSize = 25f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(actionButton("Sembunyikan") { showHideManager() }, LinearLayout.LayoutParams(-2, dp(42)))
+        root.addView(header, marginParams(-1, -2, 0, 14))
+        val search = EditText(this).apply {
+            hint = "Cari aplikasi"; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
+            textSize = 15f; singleLine = true; setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(panel, 16)
+        }
+        root.addView(search, marginParams(-1, dp(48), 0, 12))
+        pager = ViewPager(this).apply { adapter = DrawerAdapter("") }
+        root.addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(TextView(this).apply {
+            text = "Geser kiri / kanan untuk berpindah halaman"
+            textSize = 11f; setTextColor(Color.GRAY); gravity = Gravity.CENTER
+        }, marginParams(-1, dp(30), 0, 0))
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                pager.adapter = DrawerAdapter(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        setContentView(root)
+    }
+
+    private inner class DrawerAdapter(private val query: String) : android.widget.PagerAdapter() {
+        private val visible = allApps.filter { it.packageName !in hidden && it.label.contains(query, true) }
+        private val pages = visible.chunked(20)
+        override fun getCount() = maxOf(1, pages.size)
+        override fun isViewFromObject(view: View, obj: Any) = view === obj
+        override fun instantiateItem(container: ViewGroup, position: Int): Any {
+            val grid = GridLayout(this@MainActivity).apply { columnCount = 4; rowCount = 5 }
+            val apps = pages.getOrNull(position).orEmpty()
+            for (i in 0 until 20) {
+                val tile = if (i < apps.size) appTile(apps[i], true) else View(this@MainActivity)
+                grid.addView(tile, GridLayout.LayoutParams().apply {
+                    width = 0; height = dp(92)
+                    columnSpec = GridLayout.spec(i % 4, 1f)
+                    rowSpec = GridLayout.spec(i / 4)
+                    setMargins(dp(2), dp(3), dp(2), dp(3))
+                })
+            }
+            container.addView(grid, ViewGroup.LayoutParams(-1, -1))
+            return grid
+        }
+        override fun destroyItem(container: ViewGroup, position: Int, obj: Any) { container.removeView(obj as View) }
+    }
+
+    private fun appTile(app: LaunchApp, compact: Boolean): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(3), dp(4), dp(3), dp(4))
+            isClickable = true; isFocusable = true
+            setOnClickListener {
+                try { startActivity(packageManager.getLaunchIntentForPackage(app.packageName)) }
+                catch (_: Exception) { Toast.makeText(this@MainActivity, "Aplikasi tidak dapat dibuka", Toast.LENGTH_SHORT).show() }
+            }
+            addView(ImageView(this).apply { setImageDrawable(app.icon) },
+                LinearLayout.LayoutParams(dp(if (compact) 42 else 48), dp(if (compact) 42 else 48)))
+            addView(TextView(this).apply {
+                text = app.label; textSize = if (compact) 10f else 11f
+                setTextColor(Color.WHITE); gravity = Gravity.CENTER; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, marginParams(-1, -2, 0, 4))
+        }
+    }
+
+    private fun showHideManager() {
+        root = baseLayout()
+        root.addView(TextView(this).apply {
+            text = "Kelola aplikasi"; textSize = 24f; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }, marginParams(-1, -2, 0, 6))
+        root.addView(TextView(this).apply {
+            text = "Centang aplikasi yang ingin disembunyikan."
+            textSize = 12f; setTextColor(Color.LTGRAY)
+        }, marginParams(-1, -2, 0, 14))
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        allApps.forEach { app ->
+            list.addView(CheckBox(this).apply {
+                text = app.label; textSize = 14f; setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                isChecked = app.packageName in hidden
+                setOnCheckedChangeListener { _, checked ->
+                    val set = hidden
+                    if (checked) set.add(app.packageName) else set.remove(app.packageName)
+                    prefs.edit().putStringSet("hidden_apps", set).apply()
+                }
+            }, marginParams(-1, dp(48), 0, 2))
+        }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(actionButton("Selesai") { showHome() }, marginParams(-1, dp(48), 0, 10))
+        setContentView(root)
+    }
+
+    private fun actionButton(label: String, action: () -> Unit) = TextView(this).apply {
+        text = label; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.WHITE)
+        background = rounded(panel, 18); isClickable = true; isFocusable = true
+        setOnClickListener { action() }
+        setPadding(dp(10), 0, dp(10), 0)
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+    }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun marginParams(w: Int, h: Int, left: Int, bottom: Int) =
+        LinearLayout.LayoutParams(if (w < 0) w else dp(w), if (h < 0) h else dp(h)).apply {
+            leftMargin = dp(left); bottomMargin = dp(bottom)
+        }
+}

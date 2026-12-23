@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(184, 166, 255)
     private val prefs by lazy { getSharedPreferences("launcher_settings", MODE_PRIVATE) }
     private val hidden get() = prefs.getStringSet("hidden_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
+    private val favorites get() = prefs.getStringSet("favorite_apps", emptySet())?.toMutableSet() ?: mutableSetOf()
     private lateinit var root: LinearLayout
     private lateinit var pager: ViewPager
     private var allApps: List<LaunchApp> = emptyList()
@@ -89,13 +90,16 @@ class MainActivity : Activity() {
             letterSpacing = .16f
             setTextColor(Color.GRAY)
         }, marginParams(-1, -2, 0, 12))
-        val favorites = allApps.filter { it.packageName !in hidden }.take(4)
+        val pinned = favorites
+        val homeApps = if (pinned.isEmpty()) allApps.filter { it.packageName !in hidden }.take(4)
+            else allApps.filter { it.packageName in pinned && it.packageName !in hidden }.take(4)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        favorites.forEach { row.addView(appTile(it, false), LinearLayout.LayoutParams(0, dp(96), 1f)) }
+        homeApps.forEach { row.addView(appTile(it, false), LinearLayout.LayoutParams(0, dp(96), 1f)) }
         root.addView(row, marginParams(-1, dp(96), 0, 14))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         actions.addView(actionButton("Semua aplikasi") { showDrawer() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        actions.addView(actionButton("Kelola aplikasi") { showHideManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(actionButton("Favorit") { showFavoriteManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(actionButton("Kelola") { showHideManager() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions)
         displayRoot(root, -dp(20))
     }
@@ -172,6 +176,45 @@ class MainActivity : Activity() {
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }, marginParams(-1, -2, 0, 4))
         }
+    }
+
+    private fun showFavoriteManager() {
+        root = baseLayout()
+        root.addView(TextView(this).apply {
+            text = "Atur aplikasi favorit"; textSize = 24f; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }, marginParams(-1, -2, 0, 6))
+        root.addView(TextView(this).apply {
+            text = "Pilih maksimal 4 aplikasi untuk ditampilkan di layar utama."
+            textSize = 12f; setTextColor(Color.LTGRAY)
+        }, marginParams(-1, -2, 0, 14))
+        val selected = favorites
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        allApps.filter { it.packageName !in hidden }.forEach { app ->
+            list.addView(CheckBox(this).apply {
+                text = app.label; textSize = 14f; setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                isChecked = app.packageName in selected
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        if (selected.size >= 4) {
+                            isChecked = false
+                            Toast.makeText(this@MainActivity, "Maksimal 4 aplikasi favorit", Toast.LENGTH_SHORT).show()
+                        } else {
+                            selected.add(app.packageName)
+                        }
+                    } else {
+                        selected.remove(app.packageName)
+                    }
+                    prefs.edit().putStringSet("favorite_apps", selected.toSet()).apply()
+                }
+            }, marginParams(-1, dp(48), 0, 2))
+        }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(actionButton("Selesai") { showHome() }, marginParams(-1, dp(48), 0, 10))
+        displayRoot(root, dp(12))
     }
 
     private fun showHideManager() {
